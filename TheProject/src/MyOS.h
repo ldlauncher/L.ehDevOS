@@ -57,6 +57,7 @@ public:
     //  M5Canvas sprite4;
     GlobalParentClass *currentApp = nullptr;
     GlobalParentClass *appToDelete = nullptr;
+    void showBrandScreen();
     bool saveScreenshot(String fileName);
     bool DeleteMusicPlayer = false;
     bool EditFromFile = false;
