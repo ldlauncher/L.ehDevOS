@@ -1,3 +1,4 @@
+#include <FS.h>
 #include "MainMenuV2.h"
 #include "Pic/MainMenu2Pic.cpp"
 #include "Pic/MainMenuPic.c"
@@ -24,37 +25,62 @@
 #include "Classes/EspProjectRC/EspProjectRemoteControl.h"
 
 #include "Cardputer_Remote.h"
-#include "MassStorage.h"
 #include "GameKeyRemapper.h"
-bool ShowInfoWindow = false;
+#include <algorithm>
+#include <cctype>
 
-extern const unsigned short mainMenuBackground[32400];
-#define APP_COLOE TFT_NAVY
-// ══════════════════════════════════════════════════════════════
-//  Begin — הגדרת כל האפליקציות
-// ══════════════════════════════════════════════════════════════
+namespace
+{
+constexpr uint16_t Paper = 0x10A3;
+constexpr uint16_t Panel = 0x2126;
+constexpr uint16_t Muted = 0xAD55;
+constexpr uint16_t Amber = 0xFE32;
+constexpr uint16_t Ink = 0x18A2;
+constexpr int Rows = 5;
+constexpr int RowHeight = 15;
+constexpr int AppStart = 6;
+constexpr const char *Tabs[] = {"Home", "Audio", "Studio", "Tools"};
+constexpr int TabCount = sizeof(Tabs) / sizeof(Tabs[0]);
+
+String label(String text)
+{
+    text.replace("\n", " ");
+    return text;
+}
+
+String fit(String text, unsigned limit)
+{
+    if (text.length() > limit)
+        return text.substring(0, limit - 3) + "...";
+    return text;
+}
+
+void printAt(M5Canvas &canvas, int x, int y, uint16_t color, const String &text)
+{
+    canvas.setTextColor(color);
+    canvas.setCursor(x, y);
+    canvas.print(text);
+}
+
+bool ShowInfoWindow = false;
+constexpr uint16_t CategoryColor = TFT_NAVY;
+}
+
 void MainMenuV2::Begin()
 {
     mainOS->FileOpenFromMainMenu = false;
-
-    // ── הגדרת כל האפליקציות במקום אחד ───────────────────────
-    //    כל item מקבל אינדקס קבוע בתוך mainOS->allApps
-    //
-    // ── CATEGORY items ראשונים (indices 0,1,2) ──────────────
-    // ── CATEGORY items (indices 0–5) ─────────────────────────
+    ShowInfoWindow = false;
     mainOS->allApps = {
         // 0 – Sound
-        {"Sound", APP_COLOE, Speaker32, 32, 32, CATEGORY, 0, nullptr},
+        {"Audio", CategoryColor, Speaker32, 32, 32, CATEGORY, 0, nullptr},
         // 1 – Fun Stuff
-        {"Fun Stuff", APP_COLOE, BallonsPA, 32, 32, CATEGORY, 1, nullptr},
+        {"Studio", CategoryColor, BallonsPA, 32, 32, CATEGORY, 1, nullptr},
         // 2 – Tools
-        {"Tools", APP_COLOE, toolPic, 32, 32, CATEGORY, 2, nullptr},
-        // 3 – placeholder
-        {"Category 4", APP_COLOE, nullptr, 0, 0, CATEGORY, 3, nullptr},
-        // 4 – placeholder
-        {"Category 5", APP_COLOE, nullptr, 0, 0, CATEGORY, 4, nullptr},
-        // 5 – placeholder
-        {"Category 6", APP_COLOE, nullptr, 0, 0, CATEGORY, 5, nullptr},
+        {"Tools", CategoryColor, toolPic, 32, 32, CATEGORY, 2, nullptr},
+        // Reserved IDs retained for settings compatibility.
+        {"Home", CategoryColor, nullptr, 0, 0, CATEGORY, 3, nullptr},
+        {"Home", CategoryColor, nullptr, 0, 0, CATEGORY, 4, nullptr},
+        {"Home", CategoryColor, nullptr, 0, 0, CATEGORY, 5, nullptr},
         // ── Apps (indices 6–25) ──────────────────────────────
         // 6  – Music Player
         {"Music\nPlayer", 0x07FF, Headphone, 32, 32, APP, -1, []()
@@ -105,1060 +131,339 @@ void MainMenuV2::Begin()
         {"Partition\nViewer", 0xF800, PicPartition, 32, 32, APP, -1, []()
          { os.ChangeMenu(new partition_maneger(&os)); }, "Partition Viewer of the ESP32 flash"},
         // 22 – Cardputer INFO
-        {"Cardputer", APP_COLOE, PCIcon, 32, 32, APP, -1, []()
+        {"Cardputer", CategoryColor, PCIcon, 32, 32, APP, -1, []()
          { ShowInfoWindow = true; }, "Cardputer Info\n View Device Information\n CPU and Memory Stats\n Firmware Version\n Hardware Details"},
         // 23 – File Browser
-        {"Files", APP_COLOE, folderPIC, 32, 32, APP, -1, []()
+        {"Files", CategoryColor, folderPIC, 32, 32, APP, -1, []()
          { os.ShowOnScreenMessege("Loading...",1);
    os.ChangeMenu(new FileBrowser(&os)); }, "File Explorer\n Move Copy Delete\n Multiple Files\n Text Edit\n Image View"},
         // 24 – Settings
-        {"Settings", APP_COLOE, GearPic, 32, 32, APP, -1, []()
+        {"Settings", CategoryColor, GearPic, 32, 32, APP, -1, []()
          { os.ChangeMenu(new Setting(&os)); }, "Settings\n The OS Setting"},
         // 25 – Notes
-        {"Notes", APP_COLOE, WriteNotesPA, 32, 32, APP, -1, []()
+        {"Notes", CategoryColor, WriteNotesPA, 32, 32, APP, -1, []()
          { os.ChangeMenu(new Notes(&os)); }, "Notes\n Save And Edit\n Multiple Notes"},
         // 26
-        {"ESP Project\nRemote Controll", APP_COLOE, esp32PIC, 32, 32, APP, -1, []()
+        {"ESP Project\nRemote Controll", CategoryColor, esp32PIC, 32, 32, APP, -1, []()
          { os.ChangeMenu(new EspProjectRemoteControl(&os)); }, "Remote Controll on your esp project by ESP NOW"},
         // 27
-        {"Theme Maneger", APP_COLOE, themePA, 32, 32, APP, -1, []()
+        {"Theme Maneger", CategoryColor, themePA, 32, 32, APP, -1, []()
          { os.ChangeMenu(new Theme_Maneger(&os)); }, "Edit The OS colors"},
         // 28
-        {"Quick IR \nRemote Signals", APP_COLOE, nullptr, 32, 32, APP, -1, []()
+        {"Quick IR \nRemote Signals", CategoryColor, nullptr, 32, 32, APP, -1, []()
          {delay(500); os.ChangeMenu(new Cardputer_Remote(&os)); }, "Beta"},
         // 29
-        {"Game Key\nRemapper", APP_COLOE, nullptr, 32, 32, APP, -1, []()
+        {"Game Key\nRemapper", CategoryColor, nullptr, 32, 32, APP, -1, []()
          { os.ChangeMenu(new GameKeyRemapper(&os)); }, "Beta"},
- /*                         {"Mass Storage", APP_COLOE, nullptr, 32, 32, APP, -1, []()
-                { os.ChangeMenu(new MassStorage(&os)); }, "Connect To Your PC as Disk On Key"},  */
     };
-    // ── סאב-מנואים — indices של allApps ──────────────────────
-    // ── סאב-מנואים ───────────────────────────────────────────
-    subMenus.resize(6); // 3 קיימים + 3 חדשים
-
-    // subMenu 0: Sound Stuff
-    subMenus[0].title = "Sound Stuff";
-    // subMenus[0].indices = {3, 4, 5, 6};
-    subMenus[0].indices = {6, 7, 8, 9}; // Sound
-
-    // subMenu 1: Fun Stuff
-    subMenus[1].title = "Fun Stuff";
-    subMenus[1].indices = {10, 11,29}; // Fun Stuff
-    // subMenu 2: Tools
-    subMenus[2].title = "Tools";
-    subMenus[2].indices = {12, 13, 14, 15, 16,                  // Tools
-                           17, 18, 19, 20, 21, 25, 26, 27, 28}; // subMenu 3: placeholder
-    subMenus[3].title = "Category 4";
-    subMenus[3].indices = {};
-    // subMenu 4: placeholder
-    subMenus[4].title = "Category 5";
-    subMenus[4].indices = {};
-    // subMenu 5: placeholder
-    subMenus[5].title = "Category 6";
-    subMenus[5].indices = {};
-
-    if (mainOS->mainScreenIndices.empty())
+    auto &pinned = mainOS->mainScreenIndices;
+    const int appCount = mainOS->allApps.size();
+    pinned.erase(std::remove_if(pinned.begin(), pinned.end(), [appCount](int id)
     {
-        mainOS->mainScreenIndices = {22, 0, 23, 1, 2, 24, 25, 12, 10};
+        return id < 0 || id >= appCount || (id >= 3 && id < AppStart);
+    }), pinned.end());
+    if (pinned.empty())
+        pinned = {23, 25, 6, 9, 18, 24, 22};
+
+    const auto &saved = mainOS->savedMainMenu;
+    tab = constrain(saved.tab, 0, TabCount - 1);
+    searching = saved.searching;
+    query = saved.query;
+    selected = saved.selected;
+
+    if (mainOS->ShowWallpaperInMainMenu && !mainOS->CurrentThemeSelectedPath.isEmpty())
+    {
+        const String path = mainOS->FromFilePathToFolderPath(mainOS->CurrentThemeSelectedPath) + "/Wallpaper.png";
+        if (SD.exists(path.c_str()))
+            wallpaperPath = path;
     }
-    //   ^    ^   ^    ^  ^   ^    ^    ^   ^
-    // Cardp Sound File Fun Tools Set Notes Paint Games
-    currentIndices = &mainOS->mainScreenIndices;
-    inSubMenu = false;
 
-    // ── שחזור מצב שמור ───────────────────────────────────────
-    if (mainOS->savedMainMenu.valid)
+    rebuildList();
+    Draw();
+}
+
+void MainMenuV2::rebuildList()
+{
+    entries.clear();
+    if (searching)
     {
-        mainOS->selectedRow = mainOS->savedMainMenu.selectedRow;
-        mainOS->selectedCol = mainOS->savedMainMenu.selectedCol;
-        inSubMenu = mainOS->savedMainMenu.inSubMenu;
-        parentIndex = mainOS->savedMainMenu.parentIndex;
-        camX = mainOS->savedMainMenu.camX;
-        targetCamX = mainOS->savedMainMenu.targetCamX;
-        camY = mainOS->savedMainMenu.camY;
-        targetCamY = mainOS->savedMainMenu.targetCamY;
-        inFileRow = mainOS->savedMainMenu.inFileRow;
-        selectedFileIndex = mainOS->savedMainMenu.selectedFileIndex;
-        if (inSubMenu)
+        for (int id = AppStart; id < static_cast<int>(mainOS->allApps.size()); ++id)
         {
-            if (!mainOS->CurrentThemeSelectedPath.isEmpty())
-            {
-                CurrentThemePath = mainOS->FromFilePathToFolderPath(mainOS->CurrentThemeSelectedPath);
-            }
-            DrawOnceIfNoAnimation();
-
-            int subId = mainOS->allApps[mainOS->mainScreenIndices[parentIndex]].subMenuId;
-            currentIndices = &subMenus[subId].indices;
+            String name = label(mainOS->allApps[id].name);
+            name.toLowerCase();
+            if (query.isEmpty() || name.indexOf(query) >= 0)
+                entries.push_back(id);
         }
     }
     else
     {
-        mainOS->selectedRow = 0;
-        mainOS->selectedCol = 0;
-        camX = targetCamX = 0;
+        switch (tab)
+        {
+        case 0:
+            entries = mainOS->mainScreenIndices;
+            for (size_t file = 0; file < mainOS->filesInMainMenu.size(); ++file)
+                entries.push_back(-1 - static_cast<int>(file));
+            break;
+        case 1:
+            entries = {6, 9, 7, 8};
+            break;
+        case 2:
+            entries = {25, 12, 20, 10, 29, 11};
+            break;
+        case 3:
+            entries = {23, 24, 13, 18, 19, 15, 28, 16, 17, 14, 21, 26, 27, 22};
+            break;
+        }
     }
-
-    if (!mainOS->CurrentThemeSelectedPath.isEmpty())
-    {
-        CurrentThemePath = mainOS->FromFilePathToFolderPath(mainOS->CurrentThemeSelectedPath);
-    }
-    Draw();
-}
-// ══════════════════════════════════════════════════════════════
-//  עוזרי גריד
-// ══════════════════════════════════════════════════════════════
-
-// אינדקס ה-item מ-row,col
-static inline int gridIndex(int row, int col)
-{
-    return row * GRID_COLS + col;
+    selected = constrain(selected, 0, entries.empty() ? 0 : static_cast<int>(entries.size()) - 1);
 }
 
-// ══════════════════════════════════════════════════════════════
-//  עוזרי סאב-מנו
-// ══════════════════════════════════════════════════════════════
-
-/* void MainMenuV2::moveSubMenuTo(int col)
-{
-    col = constrain(col, 0, currentItemCount - 1);
-    mainOS->selectedCol = col;
-    targetCamX = mainOS->selectedCol * ICON_STRIDE - (SCREEN_W / 2) + (SUB_ICON_SIZE / 2) + 150;
-}
- */
-void MainMenuV2::moveSubMenuTo(int col)
-{
-    col = constrain(col, 0, (int)currentIndices->size() - 1);
-    mainOS->selectedCol = col;
-    int step = SUB_ICON_SIZE + ICON_GAP_HORIZON;
-    targetCamX = mainOS->selectedCol * step;
-}
-void MainMenuV2::updateCamera()
-{
-    if (noAnimation)
-    {
-        camX = targetCamX;
-        camY = targetCamY;
-        return;
-    }
-    camX += (targetCamX - camX) * ANIM_SPEED;
-    if (fabs(camX - targetCamX) < 0.3f)
-        camX = targetCamX;
-    camY += (targetCamY - camY) * ANIM_SPEED;
-    if (fabs(camY - targetCamY) < 0.3f)
-        camY = targetCamY;
-}
-void MainMenuV2::openSubMenu(int subMenuId)
-{
-    inSubMenu = true;
-    parentIndex = gridIndex(mainOS->selectedRow, mainOS->selectedCol);
-    currentIndices = &subMenus[subMenuId].indices;
-    mainOS->selectedCol = 0;
-    camX = targetCamX = 0;
-    moveSubMenuTo(0);
-    camX = targetCamX;
-}
-
-void MainMenuV2::closeSubMenu()
-{
-    inSubMenu = false;
-    if (noAnimation)
-    {
-        DrawFirstFrame = true;
-    }
-    currentIndices = &mainOS->mainScreenIndices;
-    mainOS->selectedRow = parentIndex / GRID_COLS;
-    mainOS->selectedCol = parentIndex % GRID_COLS;
-}
 void MainMenuV2::Loop()
 {
-    // ── אם המסך כבוי — לא עושים כלום ─────────────────────────
     if (mainOS->screenOff)
         return;
 
-    // ══════════════════════════════════════════════════════════
-    //  קריאת מקשים
-    // ══════════════════════════════════════════════════════════
-    bool curLeft = mainOS->NewKey.ifKeyJustPress(',');
-    bool curRight = mainOS->NewKey.ifKeyJustPress('/');
-    bool curUp = mainOS->NewKey.ifKeyJustPress(';');
-    bool curDown = mainOS->NewKey.ifKeyJustPress('.');
-    bool curEnter = mainOS->NewKey.ifKeyJustPress(KEY_ENTER);
-    bool curBack = mainOS->NewKey.ifKeyJustPress('`');
+    auto &keys = mainOS->NewKey;
+    const bool left = keys.ifKeyJustPress(',');
+    const bool right = keys.ifKeyJustPress('/');
+    const bool up = keys.ifKeyJustPress(';');
+    const bool down = keys.ifKeyJustPress('.');
+    const bool enter = keys.ifKeyJustPress(KEY_ENTER);
+    const bool back = keys.ifKeyJustPress('`');
+    const bool find = keys.ifKeyJustPress('f');
+    const bool info = keys.ifKeyJustPress('i');
+    const bool erase = keys.ifKeyJustPress(KEY_BACKSPACE);
 
-    // ── הצגת מידע על אפליקציה בזמן לחיצה על 'i' ──────────────
-    Show_APP_INFO = M5Cardputer.Keyboard.isKeyPressed('i');
-
-    // ── צליל לכל ניווט / פעולה ─────────────────────────────────
-    if (curLeft || curRight || curUp || curDown || curEnter || curBack)
+    if (ShowInfoWindow || details)
     {
-        mainOS->PlayCuteEvilTone();
-    }
-
-    // ══════════════════════════════════════════════════════════
-    //  מצב: תפריט ראשי (לא בסאב-מנו)
-    // ══════════════════════════════════════════════════════════
-    if (!inSubMenu)
-    {
-        // ── ESC סוגר את חלון INFO ─────────────────────────────
-        if (curBack)
+        if (back || enter || info)
         {
-            if (ShowInfoWindow)
-            {
-                ShowInfoWindow = false;
-                DrawFirstFrame = true;
-            }
-        }
-
-        // ── אם חלון INFO פתוח — רק מצייר ויוצא ─────────────
-        if (ShowInfoWindow)
-        {
-            if (noAnimation)
-            {
-                bool anyKey = curLeft || curRight || curUp || curDown || curEnter || curBack;
-                if (anyKey)
-                    Draw();
-            }
-            else
-            {
-                Draw();
-            }
-            return;
-        }
-
-        // ══════════════════════════════════════════════════════
-        //  ניווט בשורת הקבצים (inFileRow) — חייב להיות ראשון
-        //  כדי שלחצני UP/DOWN לא ייתפסו בניווט הגריד הכללי
-        // ══════════════════════════════════════════════════════
-        if (inFileRow)
-        {
-            // פונקציה עזר לחישוב Y של שורת קבצים
-            // totalRows = כמה שורות יש בגריד הרגיל
-            int totalGridRows = ((int)mainOS->mainScreenIndices.size() + GRID_COLS - 1) / GRID_COLS;
-
-            auto updateFileCamY = [&]()
-            {
-                // שורה נוכחית בתוך גריד הקבצים
-                int fileRow = selectedFileIndex / GRID_COLS;
-
-                // Y של השורה הזו = כל שורות הגריד הרגיל + שורות הקבצים שלפניה
-                targetCamY = (totalGridRows + fileRow) * (ICON_SIZE + GRID_GAP_Y);
-            };
-
-            if (curRight && !prevRight)
-            {
-                selectedFileIndex = min(selectedFileIndex + 1,
-                                        (int)mainOS->filesInMainMenu.size() - 1);
-                updateFileCamY();
-            }
-
-            if (curLeft && !prevLeft)
-            {
-                selectedFileIndex = max(selectedFileIndex - 1, 0);
-                updateFileCamY();
-            }
-
-            if (curDown && !prevDown)
-            {
-                int next = selectedFileIndex + GRID_COLS;
-                if (next < (int)mainOS->filesInMainMenu.size())
-                {
-                    selectedFileIndex = next;
-                    updateFileCamY(); // ← מצלמה עוקבת
-                }
-            }
-
-            if (curUp && !prevUp)
-            {
-                int prev = selectedFileIndex - GRID_COLS;
-                if (prev >= 0)
-                {
-                    selectedFileIndex = prev;
-                    updateFileCamY(); // ← מצלמה עוקבת
-                }
-                else
-                {
-                    // חזרה לגריד — המצלמה חוזרת לשורה האחרונה של הגריד
-                    inFileRow = false;
-                    selectedFileIndex = -1;
-                    targetCamY = mainOS->selectedRow * (ICON_SIZE + GRID_GAP_Y);
-                }
-            }
-
-            // ENTER — פתח קובץ
-            if (curEnter && !prevEnter)
-            {
-                saveState();
-                String path = mainOS->filesInMainMenu[selectedFileIndex];
-                mainOS->FileOpenFromMainMenu = true;
-                mainOS->FileSelectedInFS = path;
-                os.ChangeMenu(new FileBrowser(&os));
-                return;
-            }
-
-            prevLeft = curLeft;
-            prevRight = curRight;
-            prevUp = curUp;
-            prevDown = curDown;
-            prevEnter = curEnter;
-            prevBack = curBack;
-            updateCamera();
-            if (noAnimation)
-            {
-                bool anyKey = curLeft || curRight || curUp || curDown || curEnter || curBack;
-                if (anyKey)
-                {
-                    if (!inSubMenu)
-                    {
-                        DrawFirstFrame = true;
-                    }
-                    Draw();
-                }
-            }
-            else
-            {
-                Draw();
-            }
-            return;
-        }
-
-        // ══════════════════════════════════════════════════════
-        //  ניווט בגריד הראשי (רק כשלא inFileRow)
-        // ══════════════════════════════════════════════════════
-
-        // ימינה — אינדקס +1 (זזים שמאל-ימין ואוטומטית שורה)
-        if (curRight && !prevRight)
-        {
-            int idx = gridIndex(mainOS->selectedRow, mainOS->selectedCol) + 1;
-            if (idx < (int)mainOS->mainScreenIndices.size())
-            {
-                mainOS->selectedRow = idx / GRID_COLS;
-                mainOS->selectedCol = idx % GRID_COLS;
-            }
-        }
-
-        // שמאלה — אינדקס -1
-        if (curLeft && !prevLeft)
-        {
-            int idx = gridIndex(mainOS->selectedRow, mainOS->selectedCol) - 1;
-            if (idx >= 0)
-            {
-                mainOS->selectedRow = idx / GRID_COLS;
-                mainOS->selectedCol = idx % GRID_COLS;
-            }
-        }
-
-        // למטה — שורה +1, ואם אין עוד שורות עוברים לשורת הקבצים
-        if (curDown && !prevDown)
-        {
-            int newRow = mainOS->selectedRow + 1;
-            int idx = gridIndex(newRow, mainOS->selectedCol);
-
-            if (idx < (int)mainOS->mainScreenIndices.size())
-            {
-                // יש עוד שורה בגריד — זזים אליה
-                mainOS->selectedRow = newRow;
-                targetCamY = mainOS->selectedRow * (ICON_SIZE + GRID_GAP_Y);
-                inFileRow = false;
-            }
-            else if (!mainOS->filesInMainMenu.empty())
-            {
-                // אין שורה — יורדים לשורת הקבצים
-                inFileRow = true;
-                selectedFileIndex = 0;
-            }
-        }
-
-        // למעלה — שורה -1, ואם כבר בשורה 0 לא עושים כלום
-        if (curUp && !prevUp)
-        {
-            if (mainOS->selectedRow > 0)
-            {
-                mainOS->selectedRow--;
-                targetCamY = mainOS->selectedRow * (ICON_SIZE + GRID_GAP_Y);
-            }
-            // (inFileRow כבר טופל למעלה בבלוק הנפרד)
-        }
-
-        // ENTER — פתח סאב-מנו או הפעל אפליקציה
-        if (curEnter && !prevEnter)
-        {
-            int idx = gridIndex(mainOS->selectedRow, mainOS->selectedCol);
-            MenuItem &item = currentItem(idx);
-
-            if (item.type == CATEGORY)
-            {
-                // פתיחת סאב-מנו של קטגוריה
-                openSubMenu(item.subMenuId);
-            }
-            else if (item.onLaunch)
-            {
-                // שמירת מצב והפעלת האפליקציה
-                saveState();
-                item.onLaunch();
-                return;
-            }
-        }
-    }
-    // ══════════════════════════════════════════════════════════
-    //  מצב: סאב-מנו (תפריט קטגוריה אופקי)
-    // ══════════════════════════════════════════════════════════
-    else
-    {
-        // ימינה / שמאלה — זזים בין אייקוני הסאב-מנו
-        if (curRight && !prevRight)
-            moveSubMenuTo(mainOS->selectedCol + 1);
-
-        if (curLeft && !prevLeft)
-            moveSubMenuTo(mainOS->selectedCol - 1);
-
-        // ENTER — הפעל את האפליקציה הנבחרת
-        if (curEnter && !prevEnter)
-        {
-            MenuItem &item = currentItem(mainOS->selectedCol);
-            if (item.onLaunch)
-            {
-                saveState();
-                item.onLaunch();
-                return;
-            }
-        }
-
-        // ESC / ` — חזרה לתפריט הראשי
-        if (curBack && !prevBack)
-            closeSubMenu();
-    }
-
-    // ══════════════════════════════════════════════════════════
-    //  עדכון prev-flags (רק אם לא יצאנו בreturn למעלה)
-    // ══════════════════════════════════════════════════════════
-    prevLeft = curLeft;
-    prevRight = curRight;
-    prevUp = curUp;
-    prevDown = curDown;
-    prevEnter = curEnter;
-    prevBack = curBack;
-
-    updateCamera();
-
-    if (noAnimation)
-    {
-        // צייר רק אם הייתה פעולה (מקש נלחץ)
-        bool anyKey = curLeft || curRight || curUp || curDown || curEnter || curBack;
-        if (anyKey)
-        {
-            if (!inSubMenu)
-            {
-                DrawFirstFrame = true;
-            }
+            ShowInfoWindow = details = false;
             Draw();
         }
-    }
-    else
-    {
-        Draw();
-    }
-}
-void MainMenuV2::drawFileRow()
-{
-    if (mainOS->filesInMainMenu.empty())
         return;
-
-    int totalRows = ((int)mainOS->mainScreenIndices.size() + GRID_COLS - 1) / GRID_COLS;
-    int separatorY = GRID_PAD_Y + totalRows * (ICON_SIZE + GRID_GAP_Y) - GRID_GAP_Y / 2 - (int)camY;
-
-    auto &target = noAnimation
-                       ? (LovyanGFX &)M5Cardputer.Display
-                       : (LovyanGFX &)mainOS->sprite;
-
-    target.drawFastHLine(0, separatorY, SCREEN_W, 0x4A49);
-    target.drawString("Files", 20, separatorY - 2);
-
-    // ── שלב 1: ציור כל ריבועי הרקע של שורת הקבצים ──
-    /*    if (noAnimation)
-       {
-           for (int row = 0; row < totalRows; row++)
-           {
-               for (int col = 0; col < GRID_COLS; col++)
-               {
-                   int sx = GRID_PAD_X + col * (ICON_SIZE + GRID_GAP_X);
-                   int sy = GRID_PAD_Y + (totalRows + row) * (ICON_SIZE + GRID_GAP_Y) - (int)camY;
-
-                   if (sy + ICON_SIZE < 0 || sy > SCREEN_H)
-                       continue;
-
-                   int iconDrawSize = ICON_SIZE - 10;
-                   int ox = sx + (ICON_SIZE - iconDrawSize) / 2;
-                   int oy = sy + (ICON_SIZE - iconDrawSize) / 2 - 6;
-
-                   int bgX = ox - 4;
-                   int bgY = oy - 4;
-                   int bgW = iconDrawSize + 15;
-                   int bgH = (ICON_SIZE - (oy - sy)) + 12;
-
-                   M5Cardputer.Display.fillRoundRect(bgX, bgY, bgW, bgH, 5, mainOS->BACKGROUND_COLOR);
-               }
-           }
-       } */
-    int selectedI = -1, selectedSx = 0, selectedSy = 0;
-    MenuItem selectedItem;
-
-    for (int i = 0; i < (int)mainOS->filesInMainMenu.size(); i++)
-    {
-        int col = i % GRID_COLS;
-        int row = i / GRID_COLS;
-
-        int sx = GRID_PAD_X + col * (ICON_SIZE + GRID_GAP_X);
-        int sy = GRID_PAD_Y + (totalRows + row) * (ICON_SIZE + GRID_GAP_Y) - (int)camY;
-
-        if (sy + ICON_SIZE < 0 || sy > SCREEN_H)
-            continue;
-
-        bool selected = (inFileRow && i == selectedFileIndex);
-
-        String name = mainOS->filesInMainMenu[i];
-        int slash = name.lastIndexOf('/');
-        if (slash >= 0)
-            name = name.substring(slash + 1);
-
-        MenuItem fileItem;
-        fileItem.name = name;
-        fileItem.color = 0x4A69;
-
-        String ext = mainOS->GetExtensionLower(name.c_str());
-        if (ext == "ard" || ext == "gb" || ext == "gbc")
-            fileItem.image = GameFileIcon;
-        else if (ext == "nes")
-            fileItem.image = NesController;
-        else if (ext == "bmp" || ext == "png")
-            fileItem.image = PicIcon;
-        else if (ext == "txt")
-            fileItem.image = TextFileIcon;
-        else if (ext == "mc")
-            fileItem.image = composer;
-        else if (ext == "none")
-            fileItem.image = folderPIC;
-        else
-            fileItem.image = nullptr;
-
-        fileItem.imageW = 0;
-        fileItem.imageH = 0;
-        fileItem.type = FILE_ITEM;
-        fileItem.subMenuId = -1;
-
-        if (selected)
-        {
-            selectedI = i;
-            selectedSx = sx;
-            selectedSy = sy;
-            selectedItem = fileItem;
-            continue;
-        }
-
-        drawIcon(fileItem, sx, sy, ICON_SIZE, ICON_SIZE, false);
     }
 
-    if (selectedI >= 0)
-        drawIcon(selectedItem, selectedSx, selectedSy, ICON_SIZE, ICON_SIZE, true);
-}
-// ══════════════════════════════════════════════════════════════
-//  ציור אייקון (משמש גם גריד וגם סאב-מנו)
-// ══════════════════════════════════════════════════════════════
-void MainMenuV2::drawIcon(MenuItem &item, int sx, int sy, int cellW, int cellH, bool selected)
-{
-    int iconDrawSize = min(cellW, cellH) - 10;
-    int ox = sx + (cellW - iconDrawSize) / 2;
-    int oy = sy + (cellH - iconDrawSize) / 2 - 6;
-
-    // ===== רקע שחור כשאין אנימציה =====
-    /*     if (noAnimation)
+    if (searching)
+    {
+        bool changed = false;
+        if (erase && !query.isEmpty())
         {
-            int bgX = ox - 4;
-            int bgY = oy - 4;
-            int bgW = iconDrawSize + 15;
-            int bgH = (cellH - oy + sy) + 12; // גובה עד סוף הטקסט + 2px
-            M5Cardputer.Display.fillRoundRect(bgX, bgY, bgW, bgH, 5, mainOS->BACKGROUND_COLOR);
-            // M5Cardputer.Display.fillRect(bgX, bgY, bgW, bgH, TFT_BLACK);
+            query.remove(query.length() - 1);
+            changed = true;
         }
-     */
-    // helper — מצביע על היעד (מסך ישיר או ספרייט)
-    auto drawPixelTarget = [&](int x, int y, uint16_t c)
-    {
-        if (noAnimation)
-            M5Cardputer.Display.drawPixel(x, y, c);
-        else
-            mainOS->sprite.drawPixel(x, y, c);
-    };
-
-    String AppImagePath = CurrentThemePath + "/" + item.name + ".png";
-    AppImagePath.replace("\n", " ");
-    if (noAnimation && SD.exists(AppImagePath.c_str()))
-    {
-        // os.ShowOnScreenMessege("ddddd", 1000);fff
-        IMG_x_POS = ox;
-        IMG_y_POS = oy;
-        DrawPNG(AppImagePath);
-
-        if (selected)
+        if (!erase && M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed())
         {
-            // צייר שוב מעל התמונה
-            M5Cardputer.Display.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-            M5Cardputer.Display.drawRoundRect(ox - 1, oy - 1, iconDrawSize + 2, iconDrawSize + 2, 7, TFT_WHITE); // קו כפול לעובי
-        }
-    }
-    else if (item.image != nullptr)
-    {
-        if (item.type == ItemType::FILE_ITEM)
-        {
-            drawImageTransparent(ox, oy, 32, 32, item.image, drawPixelTarget, 0xF800);
-
-            if (selected)
+            for (unsigned char key : M5Cardputer.Keyboard.keysState().word)
             {
-                if (noAnimation)
-                    M5Cardputer.Display.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-                else
-                    mainOS->sprite.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-            }
-        }
-        else
-        {
-            int imgX = sx + (cellW - item.imageW) / 2;
-            int imgY = sy + (cellH - item.imageH) / 2 - 6;
-
-            drawImageTransparent(imgX, imgY, item.imageW, item.imageH, item.image, drawPixelTarget, 0xF800);
-
-            if (selected)
-            {
-                if (noAnimation)
-                    M5Cardputer.Display.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-                else
-                    mainOS->sprite.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-            }
-        }
-    }
-    else // no uimage from sd and no from sofftware
-    {
-        uint16_t color = item.color;
-        if (!selected)
-        {
-            uint8_t r = ((color >> 11) & 0x1F) >> 1;
-            uint8_t g = ((color >> 5) & 0x3F) >> 1;
-            uint8_t b = (color & 0x1F) >> 1;
-            color = (r << 11) | (g << 5) | b;
-        }
-
-        if (noAnimation)
-        {
-            M5Cardputer.Display.fillRoundRect(ox, oy, iconDrawSize, iconDrawSize, 6, color);
-            if (selected)
-                M5Cardputer.Display.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-        }
-        else
-        {
-            mainOS->sprite.fillRoundRect(ox, oy, iconDrawSize, iconDrawSize, 6, color);
-            if (selected)
-                mainOS->sprite.drawRoundRect(ox - 2, oy - 2, iconDrawSize + 4, iconDrawSize + 4, 8, TFT_WHITE);
-        }
-    }
-
-    // ===== טקסט (תמיכה ב-2 שורות) =====
-    String name = item.name;
-    int splitIndex = name.indexOf('\n');
-    int centerX = sx + cellW / 2;
-    int baseY = sy + cellH;
-
-    // בחר יעד ציור טקסט
-    auto &target = noAnimation
-                       ? (LovyanGFX &)M5Cardputer.Display
-                       : (LovyanGFX &)mainOS->sprite;
-
-    target.setTextDatum(MC_DATUM);
-    target.setTextSize(1);
-
-    // shadow (רק במסך ראשי)
-    if (!inSubMenu)
-    {
-        target.setTextColor(BLACK);
-        if (splitIndex != -1)
-        {
-            target.drawString(name.substring(0, splitIndex), centerX + 1, baseY - 6 + 2);
-            target.drawString(name.substring(splitIndex + 1), centerX + 1, baseY + 4);
-        }
-        else
-        {
-            target.drawString(name, centerX + 1, baseY + 1);
-        }
-    }
-
-    target.setTextColor(selected ? BROWN : LIGHTGREY);
-
-    if (splitIndex != -1)
-    {
-        target.drawString(name.substring(0, splitIndex), centerX, baseY - 6 + 1);
-        target.drawString(name.substring(splitIndex + 1), centerX, baseY + 3);
-    }
-    else
-    {
-        target.drawString(name, centerX, baseY);
-    }
-    target.setTextDatum(TL_DATUM);
-}
-
-// ══════════════════════════════════════════════════════════════
-//  ציור גריד ראשי (ללא אנימציה)
-// ══════════════════════════════════════════════════════════════
-void MainMenuV2::drawMainGrid()
-{
-    int total = (int)mainOS->mainScreenIndices.size();
-    int totalRows = (total + GRID_COLS - 1) / GRID_COLS;
-
-    // ── שלב 1: ציור כל ריבועי הרקע (תמיד GRID_COLS עמודות) ──
-    /*     if (noAnimation)
-        {
-            for (int row = 0; row < totalRows; row++)
-            {
-                for (int col = 0; col < GRID_COLS; col++)
+                if ((std::isalnum(key) || key == ' ') && query.length() < 25)
                 {
-                    int sx = GRID_PAD_X + col * (ICON_SIZE + GRID_GAP_X);
-                    int sy = GRID_PAD_Y + row * (ICON_SIZE + GRID_GAP_Y) - (int)camY;
-
-                    if (sy + ICON_SIZE < 0 || sy > SCREEN_H)
-                        continue;
-
-                    int ox = sx + (ICON_SIZE - (ICON_SIZE - 10)) / 2;
-                    int oy = sy + (ICON_SIZE - (ICON_SIZE - 10)) / 2 - 6;
-                    int iconDrawSize = ICON_SIZE - 10;
-
-                    int bgX = ox - 4;
-                    int bgY = oy - 4;
-                    int bgW = iconDrawSize + 15;
-                    int bgH = (ICON_SIZE - (oy - sy)) + 12;
-                    if (walpaperFromSD_exist_And_Show)
-            {DrawPNGPartial(WallpaperPath.c_str(), bgX+4, bgY+4, bgW, bgH, bgX, bgY);}
-
-                   // M5Cardputer.Display.fillRoundRect(bgX, bgY, bgW, bgH, 5, mainOS->BACKGROUND_COLOR);
+                    query += static_cast<char>(std::tolower(key));
+                    changed = true;
                 }
             }
-        } */
-    for (int i = 0; i < total; i++)
-    {
-        int row = i / GRID_COLS;
-        int col = i % GRID_COLS;
-
-        int sx = GRID_PAD_X + col * (ICON_SIZE + GRID_GAP_X);
-        int sy = GRID_PAD_Y + row * (ICON_SIZE + GRID_GAP_Y) - (int)camY;
-
-        if (sy + ICON_SIZE < 0 || sy > SCREEN_H)
-            continue;
-
-        // ← אם אנחנו בשורת הקבצים, אף אייקון בגריד לא selected
-        bool selected = !inFileRow && (row == mainOS->selectedRow && col == mainOS->selectedCol);
-
-        MenuItem &item = mainOS->allApps[mainOS->mainScreenIndices[i]];
-        drawIcon(item, sx, sy, ICON_SIZE, ICON_SIZE, selected);
-    }
-}
-// ══════════════════════════════════════════════════════════════
-//  ציור סאב-מנו אופקי עם אנימציה
-// ══════════════════════════════════════════════════════════════
-void MainMenuV2::drawSubMenuHorizontal()
-{
-    auto &tgt = noAnimation
-                    ? (LovyanGFX &)M5Cardputer.Display
-                    : (LovyanGFX &)mainOS->sprite;
-
-    const int wx = 0, wy = 5;
-    const int ww = SCREEN_W;
-    const int wh = SCREEN_H - 33;
-    const int radius = 10;
-
-    tgt.fillRoundRect(wx + 3, wy + 3, ww, wh, radius, TFT_BLACK);
-    tgt.fillRoundRect(wx, wy, ww, wh, radius, TFT_WHITE);
-    tgt.drawRoundRect(wx, wy, ww, wh, radius, BLACK);
-
-    tgt.fillRoundRect(wx, wy, ww, 18, radius, TFT_BLUE);
-    tgt.fillRect(wx, wy + 10, ww, 8, TFT_BLUE);
-
-    tgt.setTextColor(TFT_WHITE, TFT_BLUE);
-    tgt.setCursor(wx + 6, wy + 4);
-
-    tgt.fillCircle(wx + ww - 10, wy + 9, 4, TFT_RED);
-    tgt.fillCircle(wx + ww - 22, wy + 9, 4, TFT_YELLOW);
-
-    int contentY = wy + 22;
-    int contentH = wh - 30;
-
-    tgt.fillRoundRect(wx + 2, contentY, ww - 4, contentH, 6, 0xEF5D);
-
-    int step = SUB_ICON_SIZE + ICON_GAP_HORIZON;
-
-    for (int i = 0; i < (int)currentIndices->size(); i++)
-    {
-        int worldX = i * step;
-        int sx = (SCREEN_W / 2) + (worldX - (int)camX) - (SUB_ICON_SIZE / 2);
-        int sy = contentY + (contentH / 2) - (SUB_ICON_SIZE / 2);
-
-        if (sx + SUB_ICON_SIZE < wx || sx > wx + ww)
-            continue;
-
-        bool selected = (i == mainOS->selectedCol);
-        drawIcon(mainOS->allApps[(*currentIndices)[i]], sx, sy, SUB_ICON_SIZE, SUB_ICON_SIZE, selected);
+        }
+        if (changed)
+        {
+            selected = 0;
+            rebuildList();
+            Draw();
+            return;
+        }
     }
 
-    // Scrollbar
-    int barW = ww - 40;
-    int barX = wx + 20;
-    int barY = wy + wh - 10;
-
-    tgt.fillRoundRect(barX, barY, barW, 4, 2, TFT_LIGHTGREY);
-
-    if ((int)currentIndices->size() > 0)
+    if (back && (searching || tab != 0))
     {
-        int visibleRatio = (SUB_ICON_SIZE * 3);
-        int totalWidth = (int)currentIndices->size() * step;
-
-        int scrollW = max(10, (barW * visibleRatio) / totalWidth);
-        int scrollX = barX + (barW * camX) / totalWidth;
-
-        tgt.fillRoundRect(scrollX, barY, scrollW, 4, 2, TFT_BLUE);
+        setTab(searching ? tab : 0);
     }
-
-    drawBreadcrumb();
-
-    tgt.setTextColor(0x8410);
-    tgt.setTextDatum(ML_DATUM);
-    tgt.drawString("ESC -> back", wx + 6, wy + wh - 4);
-}
-
-void MainMenuV2::drawBreadcrumb()
-{
-    if (!inSubMenu)
+    else if (find && !searching)
+    {
+        searching = true;
+        query = "";
+        selected = 0;
+        rebuildList();
+    }
+    else if (!searching && (left || right))
+    {
+        setTab((tab + (right ? 1 : TabCount - 1)) % TabCount);
+    }
+    else if (!entries.empty() && (up || down))
+    {
+        const int count = entries.size();
+        selected = (selected + (down ? 1 : count - 1)) % count;
+    }
+    else if (!entries.empty() && info && !searching)
+    {
+        details = true;
+    }
+    else if (!entries.empty() && enter)
+    {
+        mainOS->PlayCuteEvilTone();
+        launchSelected();
         return;
-    int subId = mainOS->allApps[mainOS->mainScreenIndices[parentIndex]].subMenuId; // ← דרך הוקטור
-    mainOS->sprite.setTextColor(TFT_BLACK);
-    mainOS->sprite.setTextDatum(MC_DATUM);
-    mainOS->sprite.setTextSize(1);
-    mainOS->sprite.drawString(subMenus[subId].title, SCREEN_W / 2, 10);
+    }
+    else
+    {
+        return;
+    }
+
+    mainOS->PlayCuteEvilTone();
+    Draw();
 }
-void MainMenuV2::DrawINFO_Window()
+
+void MainMenuV2::setTab(int next)
 {
-    auto &tgt = noAnimation
-                    ? (LovyanGFX &)M5Cardputer.Display
-                    : (LovyanGFX &)mainOS->sprite;
-
-    const int wx = 20, wy = 20;
-    const int ww = 180, wh = 110;
-    const int radius = 8;
-
-    tgt.fillRoundRect(wx + 3, wy + 3, ww, wh, radius, TFT_DARKGREY);
-    tgt.fillRoundRect(wx, wy, ww, wh, radius, TFT_WHITE);
-    tgt.drawRoundRect(wx, wy, ww, wh, radius, TFT_SILVER);
-
-    tgt.fillRoundRect(wx, wy, ww, 16, radius, TFT_BLUE);
-    tgt.fillRect(wx, wy + 8, ww, 8, TFT_BLUE);
-
-    tgt.setTextColor(TFT_WHITE, TFT_BLUE);
-    tgt.setTextSize(1);
-    tgt.setCursor(wx + 6, wy + 4);
-    tgt.print("INFO");
-
-    tgt.fillCircle(wx + ww - 10, wy + 8, 4, TFT_RED);
-    tgt.fillCircle(wx + ww - 22, wy + 8, 4, TFT_YELLOW);
-
-    tgt.setTextColor(TFT_BLACK, TFT_WHITE);
-    int cy = wy + 22;
-
-    uint64_t sdSize = SD.totalBytes();
-    uint64_t sdUsed = SD.usedBytes();
-
-    float sdSizeGB = sdSize / 1073741824.0f;
-    float sdUsedGB = sdUsed / 1073741824.0f;
-
-    tgt.setCursor(wx + 6, cy);
-    tgt.print("Storage");
-    cy += 10;
-
-    tgt.setCursor(wx + 6, cy);
-    tgt.printf("%.1f / %.1f GB", sdUsedGB, sdSizeGB);
-    cy += 10;
-
-    int barX = wx + 6;
-    int barW = ww - 12;
-    int barH = 8;
-
-    tgt.fillRoundRect(barX, cy, barW, barH, 4, TFT_LIGHTGREY);
-
-    int fill = (sdSize > 0) ? (int)((sdUsed * barW) / sdSize) : 0;
-    tgt.fillRoundRect(barX, cy, fill, barH, 4, TFT_GREEN);
-    tgt.fillRoundRect(barX, cy, fill, barH / 2, 4, TFT_DARKGREEN);
-
-    cy += 14;
-
-    uint32_t cpuMhz = getCpuFrequencyMhz();
-    tgt.setCursor(wx + 6, cy);
-    tgt.print("CPU Speed");
-    tgt.setCursor(wx + 100, cy);
-    tgt.printf("%u MHz", cpuMhz);
-
-    cy += 12;
-    tgt.drawFastHLine(wx + 6, cy, ww - 12, TFT_LIGHTGREY);
-
-    cy += 6;
-    int bx = wx + (ww / 2) - 30;
-
-    tgt.fillRoundRect(bx, cy, 60, 16, 6, TFT_BLUE);
-    tgt.drawRoundRect(bx, cy, 60, 16, 6, TFT_DARKGREY);
-
-    tgt.setTextColor(TFT_WHITE, TFT_BLUE);
-    tgt.setCursor(bx + 18, cy + 4);
-    tgt.print("OK");
+    tab = next;
+    searching = false;
+    query = "";
+    selected = 0;
+    rebuildList();
 }
-// ══════════════════════════════════════════════════════════════
-//  Draw — מנתב בין גריד לסאב-מנו
-// ══════════════════════════════════════════════════════════════
-void MainMenuV2::DrawOnceIfNoAnimation()
+
+void MainMenuV2::launchSelected()
 {
-
-    WallpaperPath = CurrentThemePath + "/Wallpaper.png";
-    if (!mainOS->ShowWallpaperInMainMenu)
+    const int id = entries[selected];
+    if (id >= 0 && mainOS->allApps[id].type == CATEGORY)
     {
-        // mainOS->ShowOnScreenMessege("1", 1000);
-        noAnimation = false;
-        walpaperFromSD_exist_And_Show = false;
-        M5Cardputer.Display.fillScreen(mainOS->BACKGROUND_COLOR);
+        setTab(id + 1);
+        Draw();
+        return;
     }
 
-    else if (SD.exists(WallpaperPath.c_str()) && mainOS->ShowWallpaperInMainMenu)
+    mainOS->savedMainMenu = {tab, selected, searching, query};
+    if (id < 0)
     {
-        // mainOS->ShowOnScreenMessege("2", 1000);
-        walpaperFromSD_exist_And_Show = true;
-        noAnimation = true;
-        IMG_x_POS = 0;
-        IMG_y_POS = 0;
-        DrawPNG(WallpaperPath.c_str());
-        // DrawPNGPartial(WallpaperPath.c_str(), 0, 0, SCREEN_W, SCREEN_W, 0, 0);
-
-        // DrawPNGPartial(WallpaperPath.c_str(), 50, 50, 50, 50, 80, 80);
+        mainOS->FileSelectedInFS = mainOS->filesInMainMenu[-id - 1];
+        mainOS->FileOpenFromMainMenu = true;
+        mainOS->ChangeMenu(new FileBrowser(mainOS));
+        return;
     }
 
-    else if (mainOS->ShowWallpaperInMainMenu)
-    {
-        walpaperFromSD_exist_And_Show = false;
+    auto &item = mainOS->allApps[id];
+    if (item.onLaunch)
+        item.onLaunch();
+    if (ShowInfoWindow)
+        Draw();
+}
 
-        // mainOS->ShowOnScreenMessege("3", 1000);
-
-        noAnimation = false;
-
-        mainOS->sprite.pushImage(0, 0, 240, 135, mainMenuBackground);
-    }
+String MainMenuV2::entryName(int id) const
+{
+    if (id >= 0)
+        return label(mainOS->allApps[id].name);
+    const String &path = mainOS->filesInMainMenu[-id - 1];
+    return path.substring(path.lastIndexOf('/') + 1);
 }
 
 void MainMenuV2::Draw()
 {
     if (mainOS->screenOff)
-    {
         return;
-    }
-    if (!noAnimation)
 
-    {
-        mainOS->sprite.createSprite(SCREEN_W, SCREEN_H - TopOffset);
-        mainOS->sprite.setSwapBytes(true);
-    }
+    auto &canvas = mainOS->sprite;
+    const int height = SCREEN_H - mainOS->TopBarYsize;
+    if (!canvas.createSprite(SCREEN_W, height))
+        return;
+    canvas.setFont(&fonts::Font0);
+    canvas.setTextSize(1);
+    canvas.setTextWrap(false);
+    canvas.fillSprite(Paper);
+    if (!wallpaperPath.isEmpty())
+        canvas.drawPngFile(static_cast<fs::FS &>(SD), wallpaperPath.c_str(), 0, 0, SCREEN_W, height);
 
-    if (!inSubMenu)
+    canvas.fillRect(0, 0, SCREEN_W, 18, Ink);
+    if (searching)
     {
-        if (DrawFirstFrame)
+        printAt(canvas, 6, 5, Amber, "FIND");
+        printAt(canvas, 42, 5, TFT_WHITE, query + "_");
+    }
+    else
+    {
+        for (int i = 0; i < TabCount; ++i)
         {
-            DrawOnceIfNoAnimation();
+            int x = i * 60;
+            printAt(canvas, x + 7, 5, i == tab ? Amber : Muted, Tabs[i]);
+            if (i == tab)
+                canvas.fillRect(x + 5, 15, 49, 2, Amber);
         }
-        if (noAnimation)
-        // תפריט ראשי: רקע תמונה + גריד סטטי
+    }
+
+    canvas.fillRoundRect(5, 22, 150, 74, 4, Paper);
+    canvas.fillRoundRect(160, 22, 75, 74, 4, Panel);
+    const int count = entries.size();
+    const int first = (selected / Rows) * Rows;
+    for (int row = 0; row < Rows && first + row < count; ++row)
+    {
+        const int pos = first + row;
+        const int y = 22 + row * RowHeight;
+        const int id = entries[pos];
+        const bool current = pos == selected;
+        if (current)
+            canvas.fillRoundRect(5, y, 150, 14, 3, Amber);
+        else
+            canvas.drawFastHLine(9, y + 13, 142, Panel);
+        const uint16_t textColor = current ? Ink : TFT_WHITE;
+        printAt(canvas, 10, y + 3, textColor, fit(entryName(id), 21));
+        if (id >= 0 && mainOS->allApps[id].type == CATEGORY)
+            printAt(canvas, 143, y + 3, textColor, ">");
+    }
+    if (entries.empty())
+        printAt(canvas, 10, 27, Muted, "No matches");
+
+    printAt(canvas, 167, 28, Amber, searching ? "RESULTS" : "BROWSE");
+    printAt(canvas, 167, 43, TFT_WHITE, String(count ? selected + 1 : 0) + " / " + count);
+    canvas.drawFastHLine(167, 55, 60, Muted);
+    printAt(canvas, 167, 63, Muted, "microSD");
+    printAt(canvas, 167, 77, mainOS->haveSDcard ? TFT_WHITE : Amber,
+            mainOS->haveSDcard ? "Ready" : "Missing");
+
+    canvas.fillRect(0, 101, SCREEN_W, 16, Ink);
+    printAt(canvas, 7, 105, Muted, searching ? "Type: filter   Enter: open   Esc: back"
+                                           : "< > tabs  ^ v list  F search  I info");
+
+    if (ShowInfoWindow || details)
+        drawDetails(canvas);
+
+    canvas.pushSprite(0, 0);
+    canvas.deleteSprite();
+}
+
+void MainMenuV2::drawDetails(M5Canvas &canvas) const
+{
+    canvas.fillRoundRect(10, 8, 220, 101, 5, Ink);
+    canvas.drawRoundRect(10, 8, 220, 101, 5, Amber);
+    String title;
+    String description;
+    if (ShowInfoWindow)
+    {
+        title = "Cardputer ADV";
+        description = "CPU " + String(getCpuFrequencyMhz()) + " MHz\n";
+        if (mainOS->haveSDcard)
         {
+            const float gib = 1073741824.0f;
+            description += "microSD " + String(SD.usedBytes() / gib, 1) + " / "
+                         + String(SD.totalBytes() / gib, 1) + " GiB";
         }
         else
         {
-
-            if (mainOS->ShowWallpaperInMainMenu)
-            {
-                mainOS->sprite.pushImage(0, 0, 240, 135, mainMenuBackground);
-            }
-            else
-            {
-                mainOS->sprite.fillSprite(mainOS->BACKGROUND_COLOR);
-            }
-            drawMainGrid();
-            drawFileRow();
+            description += "microSD missing";
         }
     }
     else
     {
-        // סאב-מנו: רקע לבן + גלילה אופקית מונפשת
-        drawSubMenuHorizontal();
+        const int id = entries[selected];
+        title = entryName(id);
+        description = id < 0 ? mainOS->filesInMainMenu[-id - 1] : mainOS->allApps[id].HelpText;
+        if (description.isEmpty())
+            description = "Press Enter to open.";
     }
-    if (ShowInfoWindow)
-    {
-        DrawINFO_Window();
-    }
-    if (Show_APP_INFO)
-    {
-        DrawAppINFO();
-    }
-    if (DrawFirstFrame)
-    {
-        // mainOS->sprite.pushSprite(0, 0);
-        DrawFirstFrame = false;
-    }
-    else if (!noAnimation)
-    {
-        mainOS->sprite.pushSprite(0, 0);
-    }
-    mainOS->sprite.setTextDatum(TL_DATUM);
-    if (noAnimation && !inSubMenu)
-    {
-        drawMainGrid();
-        drawFileRow();
-    }
-    mainOS->sprite.setSwapBytes(false);
-    mainOS->sprite.deleteSprite();
-}
-void MainMenuV2::DrawAppINFO()
-{
-    // קבל את ה-item הנוכחי
-    int idx = inSubMenu
-                  ? (*currentIndices)[mainOS->selectedCol]
-                  : mainOS->mainScreenIndices[gridIndex(mainOS->selectedRow, mainOS->selectedCol)];
-
-    MenuItem &item = mainOS->allApps[idx];
-
-    if (item.HelpText.isEmpty())
-        return; // אם אין טקסט, אל תציג
-
-    int W = 200;
-    int H = 80;
-    mainOS->sprite2.createSprite(W, H);
-    mainOS->sprite2.setTextColor(BLACK);
-    mainOS->sprite2.setTextSize(1);
-    mainOS->sprite2.unloadFont();
-
-    mainOS->sprite2.fillRect(0, 0, W, H, TFT_WHITE);
-    mainOS->sprite2.drawRect(0, 0, W, H, BLACK);
-    mainOS->sprite2.setCursor(4, 4);
-    mainOS->sprite2.print(item.HelpText); // ← הטקסט מה-MenuItem
-    mainOS->sprite2.pushSprite(&mainOS->sprite, 10, 10);
-    mainOS->sprite2.deleteSprite();
-}
-
-void MainMenuV2::saveState()
-{
-    mainOS->savedMainMenu.valid = true;
-    mainOS->savedMainMenu.selectedRow = mainOS->selectedRow;
-    mainOS->savedMainMenu.selectedCol = mainOS->selectedCol;
-    mainOS->savedMainMenu.inSubMenu = inSubMenu;
-    mainOS->savedMainMenu.parentIndex = parentIndex;
-    mainOS->savedMainMenu.camX = camX;
-    mainOS->savedMainMenu.targetCamX = targetCamX;
-    mainOS->savedMainMenu.camY = camY;
-    mainOS->savedMainMenu.targetCamY = targetCamY;
-    mainOS->savedMainMenu.inFileRow = inFileRow;
-    mainOS->savedMainMenu.selectedFileIndex = selectedFileIndex;
+    printAt(canvas, 17, 15, Amber, fit(title, 33));
+    canvas.setClipRect(17, 30, 207, 64);
+    canvas.setTextWrap(true);
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setCursor(17, 30);
+    canvas.print(description.substring(0, 210));
+    canvas.setTextWrap(false);
+    canvas.clearClipRect();
+    canvas.fillRect(14, 95, 212, 11, Ink);
+    printAt(canvas, 17, 96, Muted, "Esc: close");
 }

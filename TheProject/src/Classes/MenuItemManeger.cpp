@@ -24,8 +24,9 @@ void MenuItemManeger::Loop()
     drawOrder.clear();
     for (int idx : mainOS->mainScreenIndices)
         drawOrder.push_back(idx);
-    for (int i = 0; i < (int)mainOS->allApps.size(); i++)
-        if (findPosition(i) < 0)
+    const auto &apps = mainOS->allApps;
+    for (int i = 0; i < (int)apps.size(); i++)
+        if (findPosition(i) < 0 && !(apps[i].type == CATEGORY && apps[i].subMenuId >= 3))
             drawOrder.push_back(i);
 
     int total = (int)drawOrder.size();
@@ -86,7 +87,7 @@ void MenuItemManeger::Draw()
     for (int idx : indices)
         drawOrder.push_back(idx);
     for (int i = 0; i < (int)apps.size(); i++)
-        if (findPosition(i) < 0)
+        if (findPosition(i) < 0 && !(apps[i].type == CATEGORY && apps[i].subMenuId >= 3))
             drawOrder.push_back(i);
 
     // ── מציאת מיקום selectedIndex ב-drawOrder ─────────────────
