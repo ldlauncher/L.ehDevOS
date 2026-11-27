@@ -240,21 +240,7 @@ void Setting::Loop()
         }
         else if ((*SlectedString)[MenuIdFocus] == "Credit")
         {
-            M5Cardputer.Display.setSwapBytes(true);
-            M5Cardputer.Display.pushImage(0, 0, 240, 135, AdvanceOS_LOGO);
-
-            M5Cardputer.Display.setTextColor(BLACK);
-
-            M5Cardputer.Display.setCursor(2, 90);
-            M5Cardputer.Display.setTextSize(1);
-            M5Cardputer.Display.setTextColor(WHITE);
-            M5Cardputer.Display.print("By Bomberman30");
-            M5Cardputer.Display.setCursor(2, 110);
-            M5Cardputer.Display.print("github.com/bomberman30");
-            M5Cardputer.Display.setSwapBytes(false);
-            M5Cardputer.Display.setTextColor(BLACK);
-
-            M5Cardputer.Display.setSwapBytes(false);
+            mainOS->showBrandScreen();
             delay(1000);
             bool Presed = false;
             while (!Presed)

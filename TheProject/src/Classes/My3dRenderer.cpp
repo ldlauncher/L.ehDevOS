@@ -42,7 +42,7 @@ void My3dRenderer::Loop()
     case 2:
         draGreyFaces();
         //backFaceCulling = true;
-        BeckColor = DARK_CHARCOAL;
+        BeckColor = 0x2104;
         break;
     case 3:
         drawWireframe();

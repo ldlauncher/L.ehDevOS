@@ -29,7 +29,7 @@
 bool ShowInfoWindow = false;
 
 extern const unsigned short mainMenuBackground[32400];
-#define APP_COLOE NAVYBLUE
+#define APP_COLOE TFT_NAVY
 // ══════════════════════════════════════════════════════════════
 //  Begin — הגדרת כל האפליקציות
 // ══════════════════════════════════════════════════════════════

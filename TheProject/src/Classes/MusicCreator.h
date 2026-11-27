@@ -2,6 +2,7 @@
 
 #include "./GlobalParentClass.h"
 #include <Arduino.h>
+#include <FS.h>
 #include <M5Cardputer.h>
 #include <vector>
 
