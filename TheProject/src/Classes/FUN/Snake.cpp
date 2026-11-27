@@ -78,7 +78,7 @@ void Snake::Draw()
         if(i == 0) 
             drawRectOnSprite(snakeBody[i].x, snakeBody[i].y, TFT_GREEN); // Head Green
         else 
-            drawRectOnSprite(snakeBody[i].x, snakeBody[i].y, LIMEGREEN);  // Body Light Green
+            drawRectOnSprite(snakeBody[i].x, snakeBody[i].y, 0x3666);  // Body Light Green
     }
 
     // Draw Score UI (Top Left)
