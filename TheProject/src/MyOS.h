@@ -69,21 +69,12 @@ public:
     
     u_int TimeToTurnOff=1800;// 30 min
     // main menu
-    int selectedRow = 0;
-    int selectedCol = 0;
     struct MainMenuState
     {
-        bool valid = false; // האם יש מצב שמור?
-        int selectedRow = 0;
-        int selectedCol = 0;
-        bool inSubMenu = false;
-        int parentIndex = 0;
-        float camX = 0;
-        float targetCamX = 0;
-        float camY = 0;
-        float targetCamY = 0;
-        bool inFileRow;
-        int selectedFileIndex;
+        int tab = 0;
+        int selected = 0;
+        bool searching = false;
+        String query;
     };
     MainMenuState savedMainMenu;
     // בתוך class MyOS:

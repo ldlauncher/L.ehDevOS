@@ -8,7 +8,6 @@ Preferences prefsForRestart;
 #include "Classes/EspProjectRC/EspProjectRemoteControl.h"
 #endif
 #include <ArduinoJson.h>
-#include "Pic/TopBarIcons.c"
 #include "Function.h"
 #include "Classes/RecordV2.h"
 #include "Fonts/DryBrush15.h"
@@ -1026,161 +1025,61 @@ void MyOS::SampleGyroscope()
 
 // צבעים
 
-#define XP_RED RED
-#define XP_GREEN GREEN
-#define XP_BLUE BLUE
-#define XP_YELLOW YELLOW
-
 void MyOS::UpdateTopBar()
 {
-    if (!showTopBar)
+    if (!showTopBar || !TopBarSprite.createSprite(SCREEN_W, TopBarYsize))
         return;
 
-    TopBarSprite.createSprite(240, TopBarYsize);
+    const bool hasTheme = !CurrentThemeSelectedPath.isEmpty();
+    const uint16_t background = hasTheme ? BAR_COLOR_1 : 0x2126;
+    const uint16_t text = hasTheme ? BAR_TEXT_COLOR : TFT_WHITE;
+    const uint16_t accent = hasTheme ? BAR_TEXT_COLOR : 0xFE32;
+    TopBarSprite.fillSprite(background);
+    TopBarSprite.drawFastHLine(0, 0, SCREEN_W, accent);
+    TopBarSprite.setFont(&fonts::Font0);
+    TopBarSprite.setTextSize(1);
+    TopBarSprite.setTextColor(text);
 
-    // --- רקע 2 צבעים ---
-    int half = TopBarYsize / 2;
-    TopBarSprite.fillRect(0, 0, 240, half, BAR_COLOR_1);
-    TopBarSprite.fillRect(0, half, 240, TopBarYsize - half, BAR_COLOR_2);
-
-    // --- פס שחור עליון ---
-    TopBarSprite.drawFastHLine(0, 0, 240, TFT_BLACK);
-
-    // =====================
-    // צד שמאל: 4 ריבועים (2x2) + "advanceOS"
-    // =====================
-    int sqSize = (TopBarYsize / 2) - 3;
-    int sqGap = 1;
-    int sqX = 3;
-    int sqY1 = 2;
-    int sqY2 = sqY1 + sqSize + sqGap;
-
-    uint16_t colors[4] = {XP_RED, XP_GREEN, XP_BLUE, XP_YELLOW};
-
-    TopBarSprite.fillRect(sqX, sqY1, sqSize, sqSize, colors[0]);
-    TopBarSprite.drawRect(sqX, sqY1, sqSize, sqSize, 0x2104);
-    TopBarSprite.fillRect(sqX + sqSize + sqGap, sqY1, sqSize, sqSize, colors[1]);
-    TopBarSprite.drawRect(sqX + sqSize + sqGap, sqY1, sqSize, sqSize, 0x2104);
-
-    TopBarSprite.fillRect(sqX, sqY2, sqSize, sqSize, colors[2]);
-    TopBarSprite.drawRect(sqX, sqY2, sqSize, sqSize, 0x2104);
-    TopBarSprite.fillRect(sqX + sqSize + sqGap, sqY2, sqSize, sqSize, colors[3]);
-    TopBarSprite.drawRect(sqX + sqSize + sqGap, sqY2, sqSize, sqSize, 0x2104);
-
-    // כיתוב "advanceOS"
-    int textX = sqX + 2 * (sqSize + sqGap) + 3;
-    int textY = (TopBarYsize - 8) / 2;
-
-    TopBarSprite.setTextColor(0x2124);
-    TopBarSprite.setCursor(textX + 1, textY + 1);
-    TopBarSprite.print("L.ehDevOS");
-
-    TopBarSprite.setTextColor(BAR_TEXT_COLOR);
-    TopBarSprite.setCursor(textX, textY);
-    TopBarSprite.print("L.ehDevOS");
-
-    // =====================
-    // עדכון סוללה
-    // =====================
     if (BatteryUpdateTimer > 20)
     {
         batteryPercent = M5Cardputer.Power.getBatteryLevel();
         BatteryUpdateTimer = 0;
     }
+    const int charge = constrain(batteryPercent, 0, 100);
 
-    // =====================
-    // צד ימין: Battery
-    // =====================
-    int vXb = 227;
-    int vYb = (TopBarYsize - 10) / 2;
-    int vWb = 8;
-    int vHb = 12;
-
-    TopBarSprite.drawRect(vXb, vYb, vWb, vHb, BAR_TEXT_COLOR);
-    TopBarSprite.fillRect(vXb + 2, vYb - 2, 4, 2, BAR_TEXT_COLOR);
-
-    int fillHb = map(batteryPercent, 0, 100, 0, vHb - 2);
-    // 🔴 שינוי: צבע מילוי לבן תמיד (עם אדום בלבד כשנמוך)
-    uint16_t batColor = (batteryPercent > 20) ? BAR_TEXT_COLOR : 0xF800;
-    TopBarSprite.fillRect(
-        vXb + 1,
-        vYb + (vHb - 1 - fillHb),
-        vWb - 2,
-        fillHb,
-        batColor);
-
-    TopBarSprite.setTextColor(BAR_TEXT_COLOR);
-    String BatteryStatus = String(batteryPercent) + "%";
-    int batTextX = vXb - (BatteryStatus.length() * 6) - 2;
-    TopBarSprite.setCursor(batTextX, (TopBarYsize - 8) / 2);
-    TopBarSprite.print(BatteryStatus);
-
-    // =====================
-    // צד ימין: Volume
-    // =====================
-    int vX = batTextX - 12;
-    int vY = 2;
-    int vW = 5;
-    int vH = TopBarYsize - 4;
-
-    TopBarSprite.drawRect(vX, vY, vW, vH, BAR_TEXT_COLOR);
-    int fillH = map(volume, 0, 255, 0, vH - 2);
-    // 🔴 שינוי: צבע מילוי לבן (היה צהוב 0xFFE0)
-    TopBarSprite.fillRect(
-        vX + 1,
-        vY + (vH - 1 - fillH),
-        vW - 2,
-        fillH,
-        BAR_TEXT_COLOR);
-
-    drawImageTransparent(vX - 20, 0, 20, 20, SpeakerIcon, [&](int x, int y, uint16_t c)
-                         { TopBarSprite.drawPixel(x, y, c); }, 0xF800);
-
-    // =====================
-    // 🆕 שעון - מרכז הבר
-    // =====================
-    String timeStr = rtc.getTime("%H:%M:%S");
-
-    // מחשב מיקום מרכזי מתחת ל-advanceOS
-    int clockX = 140 - (timeStr.length() * 3); // ~מרכז ל-font רוחב 6px
-    int clockY = (TopBarYsize - 8) / 2;
-
-    // צל
-    TopBarSprite.setTextColor(0x2124);
-    TopBarSprite.setCursor(clockX + 1, clockY + 1);
-    TopBarSprite.print(timeStr);
-
-    // טקסט לבן
-    TopBarSprite.setTextColor(BAR_TEXT_COLOR);
-    TopBarSprite.setCursor(clockX, clockY);
-    TopBarSprite.print(timeStr);
-
-    // =====================
-    // אלמנטים נוספים
-    // =====================
-    if (CurrentMusic != nullptr)
-    {
-        if (!CurrentMusic->pause && CurrentMusic->isPlaying)
-        {
-            drawImageTransparent(24, 1, 19, 18, NoteSpriteToolar, [&](int x, int y, uint16_t c)
-                                 { TopBarSprite.drawPixel(x, y, c); }, 0xF800);
-        }
-    }
+    TopBarSprite.setCursor(5, 6);
+    if (showMemoryOnScreen)
+        TopBarSprite.printf("%uK free", ESP.getFreeHeap() / 1024);
+    else
+        TopBarSprite.print("L.ehDevOS");
+    TopBarSprite.setCursor(68, 6);
+    TopBarSprite.print(rtc.getTime("%H:%M"));
 
     if (WifiConnected)
     {
-        drawImageTransparent(50, 1, 18, 17, WIFI_PIC, [&](int x, int y, uint16_t c)
-                             { TopBarSprite.drawPixel(x, y, c); }, 0xF800);
+        TopBarSprite.setCursor(103, 6);
+        TopBarSprite.print("WiFi");
     }
-
-    if (showMemoryOnScreen)
+    if (CurrentMusic != nullptr && !CurrentMusic->pause && CurrentMusic->isPlaying)
     {
-        TopBarSprite.setTextColor(BAR_TEXT_COLOR, BAR_COLOR_1);
-        TopBarSprite.setCursor(2, 1);
-        TopBarSprite.print(getHeapInfoKB());
+        TopBarSprite.setCursor(131, 6);
+        TopBarSprite.print("PLAY");
     }
 
-    TopBarSprite.pushSprite(0, 135 - TopBarYsize);
+    TopBarSprite.setCursor(159, 6);
+    TopBarSprite.drawFastHLine(159, 11, 16, accent);
+    const int volumeWidth = volume * 16 / 255;
+    if (volumeWidth > 0)
+        TopBarSprite.fillRect(159, 7, volumeWidth, 3, text);
+
+    TopBarSprite.setCursor(179, 6);
+    TopBarSprite.printf("%3d%%", charge);
+    TopBarSprite.drawRect(207, 5, 22, 9, text);
+    TopBarSprite.fillRect(229, 7, 3, 5, text);
+    if (charge >= 5)
+        TopBarSprite.fillRect(209, 7, charge * 18 / 100, 5, charge <= 20 ? TFT_RED : accent);
+
+    TopBarSprite.pushSprite(0, SCREEN_H - TopBarYsize);
     TopBarSprite.deleteSprite();
 }
 
