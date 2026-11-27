@@ -1,4 +1,31 @@
-# AdvanceOS
+# L.ehDevOS
+
+Прошивка для **M5Stack Cardputer ADV** на основе [AdvanceOS](https://github.com/bomberman30/AdvanceOS-for-cardputer) от bomberman30. В этом форке добавлена заставка L.ehDevOS и настроена сборка в PlatformIO. Лицензия проекта — [MIT](LICENSE).
+
+### Скачать и установить
+
+1. Скачайте `L.ehDevOS-Cardputer-ADV-full.bin` со [страницы релизов](https://github.com/ldlauncher/L.ehDevOS/releases).
+2. Чтобы войти в режим прошивки, выключите Cardputer ADV и подключите USB, удерживая верхнюю кнопку **G0**.
+3. Запишите полный образ с адреса `0x0` с помощью esptool версии 4.9. Замените `COM5` на порт устройства.
+
+   ```powershell
+   python -m pip install esptool==4.9.0
+   python -m esptool --chip esp32s3 --port COM5 write_flash 0x0 L.ehDevOS-Cardputer-ADV-full.bin
+   ```
+
+Перезапустите Cardputer после прошивки. Для файлов и приложений нужна microSD в FAT32. Настройки и данные читаются из папки `AdvanceOS`. Для эмуляторов используется файл `EmulatorV3.4.extension` в этой папке.
+
+### Собрать из исходников
+
+```powershell
+python -m pip install platformio
+python -m platformio run -d TheProject
+```
+
+Конфигурация сборки находится в `TheProject/platformio.ini`. Для сборки и записи через PlatformIO используйте `python -m platformio run -d TheProject -t upload`.
+
+## Документация исходной AdvanceOS
+
 <img src="gitFiles/screen_306602.bmp?raw=true">        <img src="gitFiles/screen_312781.bmp?raw=true">
 
 NEW themes: you can create Custom themes and orgenize the icon's order in the settings<br>
